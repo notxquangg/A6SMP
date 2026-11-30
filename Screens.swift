@@ -1,0 +1,297 @@
+import SwiftUI
+import MapKit
+
+// MARK: Home
+struct HomeView: View {
+    @Environment(Store.self) private var s
+    @State private var drag: CGSize = .zero
+
+    var body: some View {
+        ZStack {
+            Backdrop()
+            VStack(spacing: 10) {
+                Text("A6SMP")
+                    .font(.system(size: 36, weight: .black, design: .monospaced))
+                    .foregroundStyle(.white)
+                    .shadow(color: .blue.opacity(0.6), radius: 14, y: 6)
+                TimelineView(.animation) { ctx in
+                    Mascot().offset(y: sin(ctx.date.timeIntervalSinceReferenceDate * 1.4) * 8)
+                }
+                .rotation3DEffect(.degrees(Double(drag.width) / 6), axis: (x: 0, y: 1, z: 0))
+                .gesture(
+                    DragGesture()
+                        .onChanged { drag = $0.translation }
+                        .onEnded { _ in withAnimation(.spring(duration: 0.6, bounce: 0.4)) { drag = .zero } }
+                )
+                VStack(spacing: 4) {
+                    Text(s.t("Welcome back,", "Chào mừng quay trở lại,")).font(.callout).foregroundStyle(.white.opacity(0.8))
+                    HStack(spacing: 8) {
+                        Text("PixelNova").font(.title.bold())
+                        Text("Gold+").font(.caption2.bold()).foregroundStyle(.black)
+                            .padding(.horizontal, 9).padding(.vertical, 3)
+                            .background(LinearGradient.gold, in: Capsule())
+                    }
+                }
+            }
+            .padding(.bottom, 40)
+        }
+        .safeAreaInset(edge: .top) { TopBar { ServerPill() } }
+    }
+}
+
+// MARK: Server (real Apple Maps satellite)
+struct ServerView: View {
+    @Environment(Store.self) private var s
+    @State private var pos: MapCameraPosition = .region(MKCoordinateRegion(
+        center: CLLocationCoordinate2D(latitude: 17, longitude: 108),
+        span: MKCoordinateSpan(latitudeDelta: 45, longitudeDelta: 45)))
+    @State private var sel: String? = "hanoi"
+    private var place: Place { Place.all.first { $0.id == sel } ?? Place.all[0] }
+
+    var body: some View {
+        Map(position: $pos, selection: $sel) {
+            ForEach(Place.all) { p in
+                Marker(p.name(s.lang).components(separatedBy: ",")[0], systemImage: "server.rack", coordinate: p.coord)
+                    .tint(p.id == sel ? Color.orange : Color.green)
+                    .tag(p.id)
+            }
+        }
+        .mapStyle(.hybrid(elevation: .realistic))
+        .safeAreaInset(edge: .top) { TopBar { Color.clear.allowsHitTesting(false) } }
+        .safeAreaInset(edge: .bottom) { PlaceCard(place: place).padding(.horizontal, 12).padding(.bottom, 6) }
+        .onChange(of: sel) { _, id in
+            guard let p = Place.all.first(where: { $0.id == id }) else { return }
+            withAnimation(.smooth(duration: 1.2)) {
+                pos = .camera(MapCamera(centerCoordinate: p.coord, distance: 1_500_000))
+            }
+        }
+    }
+}
+
+struct PlaceCard: View {
+    let place: Place
+    @Environment(Store.self) private var s
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(s.t("Location", "Vị trí")).font(.caption2.bold()).textCase(.uppercase).foregroundStyle(.secondary)
+            Text(place.name(s.lang)).font(.title3.bold())
+            ForEach(place.servers) { sv in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(sv.name).font(.subheadline.bold())
+                            if let b = sv.badge {
+                                Text(b(s.lang)).font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(sv.gold ? Color.black : Color.white)
+                                    .padding(.horizontal, 8).padding(.vertical, 2)
+                                    .background(sv.gold ? AnyShapeStyle(LinearGradient.gold) : AnyShapeStyle(Color.white.opacity(0.22)), in: Capsule())
+                            }
+                        }
+                        Text(sv.link).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button { s.copy(sv.link) } label: {
+                        VStack(spacing: 0) {
+                            Text(s.t("Join", "Tham gia")).font(.footnote.bold())
+                            Text("Bedrock").font(.system(size: 8))
+                        }
+                    }
+                    .buttonStyle(.glass)
+                }
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular, in: .rect(cornerRadius: 32))
+    }
+}
+
+// MARK: News
+struct NewsView: View {
+    var body: some View {
+        ZStack {
+            Backdrop()
+            ScrollView {
+                LazyVStack(spacing: 16) {
+                    ForEach(NewsItem.all) { NewsCard(item: $0) }
+                }
+                .padding(.horizontal, 16).padding(.bottom, 24)
+            }
+        }
+        .safeAreaInset(edge: .top) { TopBar { TitleText(en: "News", vi: "Tin tức") } }
+    }
+}
+
+struct NewsCard: View {
+    let item: NewsItem
+    @Environment(Store.self) private var s
+    var body: some View {
+        let liked = s.liked.contains(item.id)
+        let saved = s.saved.contains(item.id)
+        VStack(alignment: .leading, spacing: 10) {
+            ZStack(alignment: .bottomTrailing) {
+                LinearGradient(colors: item.colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+                Text("A6SMP").font(.system(size: 20, weight: .black, design: .monospaced)).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(16)
+                Text(item.emoji).font(.system(size: 64)).padding(16)
+            }
+            .frame(height: 150)
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            Text(item.date(s.lang)).font(.caption.bold()).textCase(.uppercase).foregroundStyle(.secondary).padding(.horizontal, 6)
+            Text(item.title(s.lang)).font(.headline).padding(.horizontal, 6)
+            GlassEffectContainer(spacing: 4) {
+                HStack(spacing: 10) {
+                    Button { s.toggleSaved(item.id) } label: { Image(systemName: saved ? "bookmark.fill" : "bookmark") }
+                        .buttonStyle(.glass).buttonBorderShape(.circle)
+                    Button { s.toggleLike(item.id) } label: {
+                        Label("\(item.likes + (liked ? 1 : 0))", systemImage: liked ? "heart.fill" : "heart")
+                    }
+                    .buttonStyle(.glass)
+                    ShareLink(item: "A6SMP — \(item.title(s.lang))") { Image(systemName: "square.and.arrow.up") }
+                        .buttonStyle(.glass).buttonBorderShape(.circle)
+                }
+            }
+            .padding(.horizontal, 6).padding(.bottom, 6)
+        }
+        .padding(10)
+        .glassEffect(.regular, in: .rect(cornerRadius: 30))
+    }
+}
+
+// MARK: Wiki — row 1 = plugins, row 2 = items, each scrolls horizontally
+struct WikiView: View {
+    @Environment(Store.self) private var s
+    @State private var q = ""
+    @State private var tag: String?
+    @State private var pick: WikiEntry?
+
+    private func filtered(_ list: [WikiEntry]) -> [WikiEntry] {
+        list.filter { e in
+            (tag.map { e.tags.contains($0) } ?? true) &&
+            (q.isEmpty || e.name(s.lang).localizedCaseInsensitiveContains(q))
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            Backdrop()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    ArticleOfDay()
+                    TagChips(selected: $tag)
+                    WikiRow(title: s.t("Plugins", "Plugins"), items: filtered(WikiEntry.plugins), pick: $pick)
+                    WikiRow(title: s.t("Items", "Vật phẩm"), items: filtered(WikiEntry.items), pick: $pick)
+                }
+                .padding(.bottom, 24)
+            }
+        }
+        .safeAreaInset(edge: .top) { TopBar { SearchField(text: $q) } }
+        .sheet(item: $pick) { e in WikiSheet(entry: e).presentationDetents([.height(300)]) }
+    }
+}
+
+struct ArticleOfDay: View {
+    @Environment(Store.self) private var s
+    var body: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(s.t("Article of the day", "Bài viết của ngày")).font(.caption2.bold()).textCase(.uppercase).foregroundStyle(.secondary)
+                Text(s.t("VeinMiner & Enchantment Guide", "Hướng dẫn VeinMiner & Phù phép")).font(.headline)
+            }
+            Spacer()
+            Text("⛏️").font(.system(size: 30)).frame(width: 56, height: 56)
+                .background(LinearGradient.gold, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .padding(18)
+        .glassEffect(.regular, in: .rect(cornerRadius: 30))
+        .padding(.horizontal, 18)
+    }
+}
+
+struct TagChips: View {
+    @Binding var selected: String?
+    @Environment(Store.self) private var s
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            GlassEffectContainer(spacing: 4) {
+                LazyHGrid(rows: [GridItem(.fixed(36)), GridItem(.fixed(36))], spacing: 8) {
+                    ForEach(WikiTag.all) { t in
+                        let on = selected == t.id
+                        let g: Glass = on ? Glass.regular.tint(.yellow).interactive() : Glass.regular.interactive()
+                        Button { selected = on ? nil : t.id } label: {
+                            Text(t.label(s.lang)).font(.footnote.bold()).padding(.horizontal, 14).frame(height: 36)
+                        }
+                        .buttonStyle(.plain)
+                        .glassEffect(g, in: .capsule)
+                    }
+                }
+                .padding(.horizontal, 18)
+            }
+        }
+        .frame(height: 80)
+    }
+}
+
+struct WikiRow: View {
+    let title: String
+    let items: [WikiEntry]
+    @Binding var pick: WikiEntry?
+    @Environment(Store.self) private var s
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(title).font(.caption.bold()).textCase(.uppercase).foregroundStyle(.secondary)
+                Spacer()
+                Text("\(items.count)").font(.caption).foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 22)
+            ScrollView(.horizontal, showsIndicators: false) {
+                GlassEffectContainer(spacing: 4) {
+                    HStack(spacing: 12) {
+                        if items.isEmpty {
+                            Text(s.t("No results", "Không có kết quả")).font(.footnote).foregroundStyle(.secondary).frame(height: 124)
+                        }
+                        ForEach(items) { e in
+                            Button { pick = e } label: { WikiTile(entry: e) }.buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 18).padding(.vertical, 4)
+                }
+            }
+        }
+    }
+}
+
+struct WikiTile: View {
+    let entry: WikiEntry
+    @Environment(Store.self) private var s
+    var body: some View {
+        VStack(spacing: 6) {
+            Text(entry.icon).font(.system(size: 34))
+            Text(entry.name(s.lang)).font(.caption.bold()).multilineTextAlignment(.center).lineLimit(2)
+            if let st = entry.status {
+                Text(st(s.lang)).font(.system(size: 8, weight: .heavy)).textCase(.uppercase).foregroundStyle(.orange)
+            }
+        }
+        .padding(.horizontal, 6)
+        .frame(width: 112, height: 124)
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 26))
+    }
+}
+
+struct WikiSheet: View {
+    let entry: WikiEntry
+    @Environment(Store.self) private var s
+    var body: some View {
+        VStack(spacing: 10) {
+            Text(entry.icon).font(.system(size: 44)).frame(width: 76, height: 76)
+                .background(LinearGradient.gold, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            Text(entry.name(s.lang)).font(.title3.bold())
+            if let st = entry.status {
+                Text(st(s.lang)).font(.caption2.bold()).textCase(.uppercase).foregroundStyle(.orange)
+            }
+            Text(entry.desc(s.lang)).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+        .padding(24)
+    }
+}
