@@ -19,7 +19,9 @@ targets:
   A6SMP:
     type: application
     platform: iOS
-    sources: [Sources]
+    sources:
+      - path: .
+        excludes: ["*.yml", "*.md", ".github"]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.a6smp.app
